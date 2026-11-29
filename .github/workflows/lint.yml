@@ -53,7 +53,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install ruff
-        run: pip install ruff
+        run: pip install ruff==0.15.10
 
       - name: lint inference-engine
         if: matrix.path == 'services/inference-engine'
@@ -112,7 +112,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install ruff
-        run: pip install ruff
+        run: pip install ruff==0.15.10
 
       - name: Check inference-engine formatting
         run: cd services/inference-engine && ruff format --check .
