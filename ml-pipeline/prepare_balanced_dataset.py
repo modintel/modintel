@@ -40,7 +40,15 @@ def build_dataset(benign, attack, n=N):
     random.shuffle(combined)
 
     df = pd.DataFrame(combined)
-    needed = ["method", "uri", "body", "headers", "human_label", "label", "attack_family"]
+    needed = [
+        "method",
+        "uri",
+        "body",
+        "headers",
+        "human_label",
+        "label",
+        "attack_family",
+    ]
     for c in needed:
         if c not in df.columns:
             df[c] = ""
