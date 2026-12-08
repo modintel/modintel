@@ -10,11 +10,11 @@ def test_load_jsonl():
         '{"method": "POST", "uri": "/login"}',
         "",
     ]
-    
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.jsonl', delete=False) as f:
-        f.write('\n'.join(sample_data))
+
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
+        f.write("\n".join(sample_data))
         temp_path = f.name
-    
+
     try:
         rows = load_jsonl(temp_path, "attack")
         assert len(rows) == 2
@@ -25,10 +25,10 @@ def test_load_jsonl():
 
 
 def test_load_jsonl_benign():
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.jsonl', delete=False) as f:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
         f.write('{"method": "GET", "uri": "/"}')
         temp_path = f.name
-    
+
     try:
         rows = load_jsonl(temp_path, "benign")
         assert rows[0]["human_label"] == "false_positive"
