@@ -1,20 +1,14 @@
-import json
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
-import pandas as pd
-import pytest
-
-# Import the functions (we'll patch the paths)
-from prepare_balanced_dataset import load_jsonl
+from prepare_balanced_dataset import build_dataset, load_jsonl
 
 
 def test_load_jsonl():
     sample_data = [
         '{"method": "GET", "uri": "/home"}',
         '{"method": "POST", "uri": "/login"}',
-        ""  # empty line
+        "",
     ]
     
     with tempfile.NamedTemporaryFile(mode='w', suffix='.jsonl', delete=False) as f:
@@ -42,8 +36,16 @@ def test_load_jsonl_benign():
         Path(temp_path).unlink()
 
 
-@patch('prepare_balanced_dataset.DATA_SRC')
-@patch('prepare_balanced_dataset.DATA_OUT')
-def test_main_logic(mock_out, mock_src, tmp_path):
-    # This is a basic smoke test since full main() requires real data
-    assert True  # Main function is mostly I/O, hard to fully unit test without data
+def test_build_dataset_balances_classes():
+    benign = [{"uri": f"/b{i}", "label": "benign"} for i in range(20)]
+    attack = [
+        {"uri": f"/a{i}", "label": "attack", "attack_family": "sqli", "headers": None}
+        for i in range(8)
+    ]
+
+    df = build_dataset(benign, attack, n=10)
+
+    assert df["label"].value_counts().to_dict() == {"benign": 10, "attack": 8}
+    assert df["uri"].is_unique
+    assert df["headers"].map(lambda h: h == {}).all()
+    assert {"method", "body", "human_label"} <= set(df.columns)
