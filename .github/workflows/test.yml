@@ -120,6 +120,9 @@ jobs:
       - name: Test waf-blocker
         run: cd services/waf-blocker && go test -v -race ./...
 
+      - name: Test auth-service
+        run: cd services/auth-service && go test -v -race ./...
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
