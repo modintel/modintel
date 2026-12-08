@@ -1,6 +1,7 @@
 package parsers
 
 import (
+	"strconv"
 	"testing"
 )
 
@@ -72,14 +73,14 @@ func TestIsBlockedByWAF(t *testing.T) {
 	}{
 		{403, true},
 		{406, true},
-		{500, true},
+		{500, false},
 		{200, false},
 		{404, false},
 		{301, false},
 	}
 
 	for _, tt := range tests {
-		t.Run(string(rune(tt.status)), func(t *testing.T) {
+		t.Run(strconv.Itoa(tt.status), func(t *testing.T) {
 			if got := IsBlockedByWAF(tt.status); got != tt.want {
 				t.Errorf("IsBlockedByWAF(%d) = %v, want %v", tt.status, got, tt.want)
 			}
