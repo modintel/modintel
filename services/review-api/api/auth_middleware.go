@@ -12,10 +12,19 @@ import (
 )
 
 type AccessClaims struct {
-	UserID string `json:"user_id"`
-	Email  string `json:"email"`
-	Role   string `json:"role"`
+	UserID  string `json:"user_id"`
+	Email   string `json:"email"`
+	Role    string `json:"role"`
+	Purpose string `json:"purpose,omitempty"`
+	Type    string `json:"type,omitempty"`
 	jwt.RegisteredClaims
+}
+
+func (c AccessClaims) Validate() error {
+	if c.Type != "" || c.Purpose != "" {
+		return errors.New("wrong token type")
+	}
+	return nil
 }
 
 func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
