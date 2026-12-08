@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ====================== Existing Tests (from your coworker + stats) ======================
 
 func TestRequestWindowStats(t *testing.T) {
 	stats := newRequestWindowStats()
@@ -74,11 +73,10 @@ func TestGetWhoAmI(t *testing.T) {
 			rec := httptest.NewRecorder()
 
 			if tt.claims != nil {
-				// This is the correct way to pass claims
 				c, _ := gin.CreateTestContext(rec)
 				c.Request = req
 				c.Set("access_claims", tt.claims)
-				GetWhoAmI(c)  // Call handler directly with context
+				GetWhoAmI(c)
 				if rec.Code != tt.expectedStatus {
 					t.Errorf("Expected %d, got %d", tt.expectedStatus, rec.Code)
 				}
@@ -108,7 +106,7 @@ func TestParseAlertTimestamp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, ok := parseAlertTimestamp(tt.input)
+			_, ok := _parseAlertTimestamp(tt.input)
 			if ok != tt.expected {
 				t.Errorf("Expected %v for input '%s'", tt.expected, tt.input)
 			}
@@ -145,7 +143,6 @@ func TestGenerateDataset(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	t.Skip("GenerateDataset requires MongoDB - better for integration tests")
 }
-// Skip heavy DB functions for now
 func TestGetAlerts(t *testing.T)     { t.Skip("Requires MongoDB - integration test") }
 func TestGetLogs(t *testing.T)       { t.Skip("Requires MongoDB - integration test") }
 func TestGetTrend(t *testing.T)      { t.Skip("Requires MongoDB - integration test") }
