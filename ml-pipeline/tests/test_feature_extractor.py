@@ -1,10 +1,5 @@
 import pytest
 import numpy as np
-import pandas as pd
-import joblib
-from pathlib import Path
-import tempfile
-import os
 
 from feature_extractor import (
     WAFFeatureExtractor,
@@ -46,10 +41,10 @@ def test_feature_extractor_fit_transform(sample_records):
 
 def test_get_feature_names_out(sample_records):
     extractor = WAFFeatureExtractor()
-    extractor.fit(sample_records)
+    X_transformed = extractor.fit_transform(sample_records)
 
     names = extractor.get_feature_names_out()
-    assert len(names) == X_transformed.shape[1] if 'X_transformed' in locals() else True # type: ignore
+    assert len(names) == X_transformed.shape[1]
     assert any("rule_" in name for name in names)
     assert "anomaly_score" in names
     assert "shannon_entropy" in names
@@ -68,8 +63,8 @@ def test_validate_parity_same_schema():
         "version": "1.0.0",
         "features": {
             "anomaly_score": {"type": "float", "group": "waf"},
-            "rule_942100": {"type": "int", "group": "rules"}
-        }
+            "rule_942100": {"type": "int", "group": "rules"},
+        },
     }
     discrepancies = WAFFeatureExtractor.validate_parity(schema, schema)
     assert len(discrepancies) == 0
@@ -100,6 +95,7 @@ def test_save_and_load(sample_records, tmp_path):
 
 # ====================== Helper Function Tests ======================
 
+
 def test_shannon_entropy():
     assert _shannon_entropy("") == 0.0
     assert _shannon_entropy("aaa") == 0.0
@@ -110,7 +106,7 @@ def test_special_char_ratio():
     assert _special_char_ratio("") == 0.0
     assert _special_char_ratio("normaltext") == 0.0
     assert _special_char_ratio("admin' OR 1=1 --") > 0.05
-    assert _special_char_ratio("SELECT * FROM users WHERE id=1' OR '1'='1") > 0.09   
+    assert _special_char_ratio("SELECT * FROM users WHERE id=1' OR '1'='1") > 0.09
     assert _special_char_ratio("<script>alert(1)</script>") > 0.15
 
 
