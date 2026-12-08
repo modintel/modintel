@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y gcc g++ libffi-dev
 RUN pip install --upgrade pip setuptools wheel
 
 # Install Python dependencies with longer timeout/retries
-RUN pip install --default-timeout=100 --retries=10 --no-cache-dir -r requirements.txt
+RUN pip install --default-timeout=100 --retries=10 --no-cache-dir -r requirements.txt && pip install --no-cache-dir --no-deps "xgboost>=2.0.0"
 
 # Copy your application code
 COPY services/training-api/main.py .
