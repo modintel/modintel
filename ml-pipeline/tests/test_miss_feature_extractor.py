@@ -1,6 +1,4 @@
 import json
-import tempfile
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,16 +9,10 @@ from miss_feature_extractor import MissModelFeatureExtractor
 @pytest.fixture
 def sample_signatures(tmp_path):
     signatures = [
-        {
-            "id": "sql_injection",
-            "patterns": ["select", "union", "1=1"]
-        },
-        {
-            "id": "xss",
-            "patterns": ["<script", "onerror="]
-        }
+        {"id": "sql_injection", "patterns": ["select", "union", "1=1"]},
+        {"id": "xss", "patterns": ["<script", "onerror="]},
     ]
-    
+
     sig_path = tmp_path / "test_signatures.json"
     sig_path.write_text(json.dumps(signatures))
     return str(sig_path)
@@ -42,7 +34,7 @@ def test_init():
 def test_fit_and_feature_names(sample_signatures):
     extractor = MissModelFeatureExtractor(sample_signatures)
     extractor.fit([])
-    
+
     # With 2 categories, we expect exactly 43 features
     assert len(extractor.feature_names_) == 43
     assert "sig_count_sql_injection" in extractor.feature_names_
@@ -55,9 +47,9 @@ def test_transform_single_dict(fitted_extractor):
         "method": "POST",
         "uri": "/api/login?user=admin'--",
         "body": "<script>alert(1)</script>",
-        "headers": {"User-Agent": "sqlmap"}
+        "headers": {"User-Agent": "sqlmap"},
     }
-    
+
     features = fitted_extractor.transform(record)
     assert features.shape == (1, len(fitted_extractor.feature_names_))
     assert features.dtype == np.float64
@@ -66,9 +58,9 @@ def test_transform_single_dict(fitted_extractor):
 def test_transform_list(fitted_extractor):
     records = [
         {"method": "GET", "uri": "/", "body": "", "headers": {}},
-        {"method": "POST", "uri": "/search?q=1' OR '1'='1", "body": "", "headers": {}}
+        {"method": "POST", "uri": "/search?q=1' OR '1'='1", "body": "", "headers": {}},
     ]
-    
+
     features = fitted_extractor.transform(records)
     assert features.shape == (2, len(fitted_extractor.feature_names_))
 
@@ -95,10 +87,10 @@ def test_sql_detection():
 def test_save_load(tmp_path, sample_signatures):
     extractor = MissModelFeatureExtractor(sample_signatures)
     extractor.fit([])
-    
+
     model_path = tmp_path / "extractor.joblib"
     extractor.save(str(model_path))
-    
+
     loaded = MissModelFeatureExtractor.load(str(model_path))
     assert isinstance(loaded, MissModelFeatureExtractor)
     assert loaded.feature_names_ is not None
