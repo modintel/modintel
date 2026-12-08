@@ -104,3 +104,29 @@ jobs:
           cd services/inference-engine
           pip install -r requirements.txt
           python -m py_compile main.py feature_extractor.py
+
+  access-control-test:
+    name: access-control-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Test waf-blocker
+        run: cd services/waf-blocker && go test -v -race ./...
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Test training-api
+        run: |
+          cd services/training-api
+          pip install fastapi pydantic pymongo PyJWT httpx pytest
+          pytest -v tests/
