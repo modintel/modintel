@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir
 
 COPY services/training-api/main.py .
 COPY services/training-api/audit_client.py .
+COPY services/training-api/auth.py .
 COPY ml-pipeline /app/ml-pipeline
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8085"]
