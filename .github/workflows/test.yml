@@ -71,7 +71,7 @@ jobs:
         if: matrix.path == 'ml-pipeline'
         run: |
           cd ml-pipeline
-          pip install pytest pyyaml pandas numpy scikit-learn joblib requests
+          pip install pytest pyyaml pandas numpy scikit-learn joblib requests matplotlib
           pytest -v tests/
 
   build-verify:
