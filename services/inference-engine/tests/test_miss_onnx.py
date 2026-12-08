@@ -27,7 +27,7 @@ def test_miss_onnx_predict(mock_session, mock_onnx_model):
         "method": "POST",
         "uri": "/login.php?id=1' OR 1=1",
         "body": "username=admin",
-        "headers": {}
+        "headers": {},
     }
 
     result = infer.predict(request)
@@ -52,12 +52,12 @@ def test_miss_onnx_priority_assignment():
 
 def test_extract_features():
     infer = MissONNXInference.__new__(MissONNXInference)
-    
+
     request = {
         "method": "POST",
         "uri": "/admin/login.php?id=1",
         "body": "SELECT * FROM users",
-        "headers": {"User-Agent": "sqlmap"}
+        "headers": {"User-Agent": "sqlmap"},
     }
 
     features = infer._extract_features(request)
