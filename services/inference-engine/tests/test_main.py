@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
 import numpy as np
@@ -31,14 +30,16 @@ def test_predict_endpoint(mock_state):
     mock_state["model_version"] = "v3"
 
     mock_state["feature_extractor"].transform.return_value = np.array([[0.1] * 30])
-    mock_state["feature_extractor"].get_feature_names_out.return_value = ["feat" + str(i) for i in range(30)]
+    mock_state["feature_extractor"].get_feature_names_out.return_value = [
+        "feat" + str(i) for i in range(30)
+    ]
     mock_state["calibrator"].predict_proba.return_value = np.array([[0.2, 0.8]])
 
     payload = {
         "method": "POST",
         "uri": "/test",
         "anomaly_score": 25,
-        "inbound_threshold": 30
+        "inbound_threshold": 30,
     }
 
     response = client.post("/predict", json=payload)
