@@ -238,10 +238,8 @@ async function deleteSelectedTraining() {
 
 async function pollTrainingJob() {
     try {
-        const statusRes = await fetch(`${API_BASE}/training/status`, {
-            headers: authHeaders(),
-            credentials: 'same-origin'
-        });
+        const statusRes = await apiFetch(`${API_BASE}/training/status`);
+        if (!statusRes.ok) return;
         const statusData = await statusRes.json();
 
         if (!statusData.training_active) {
@@ -258,10 +256,6 @@ async function pollTrainingJob() {
         clearInterval(trainingPollInterval);
         trainingPollInterval = null;
     }
-}
-
-function authHeaders() {
-    return {};
 }
 
 async function trainModel() {
