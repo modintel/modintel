@@ -1,10 +1,6 @@
 import pytest
 import numpy as np
 import pandas as pd
-import joblib
-from pathlib import Path
-import tempfile
-import os
 
 from evaluate_model import (
     evaluate_model,
@@ -26,10 +22,12 @@ def sample_y_prob():
 
 @pytest.fixture
 def sample_df_test(sample_y_true):
-    return pd.DataFrame({
-        "label": ["benign" if y == 0 else "attack" for y in sample_y_true],
-        "attack_family": ["normal"] * 4 + ["sqli"] * 3 + ["xss"] * 3,
-    })
+    return pd.DataFrame(
+        {
+            "label": ["benign" if y == 0 else "attack" for y in sample_y_true],
+            "attack_family": ["normal"] * 4 + ["sqli"] * 3 + ["xss"] * 3,
+        }
+    )
 
 
 def test_compute_ece(sample_y_true, sample_y_prob):
@@ -58,6 +56,7 @@ def test_evaluate_model_basic(sample_y_true, sample_y_prob, sample_df_test):
     class MockCalibrator:
         def predict(self, X):
             return (np.array(sample_y_prob) > 0.5).astype(int)
+
         def predict_proba(self, X):
             return np.column_stack([(1 - sample_y_prob), sample_y_prob])
 
@@ -78,7 +77,9 @@ def test_evaluate_model_basic(sample_y_true, sample_y_prob, sample_df_test):
 
 def test_evaluate_model_per_family(sample_y_true, sample_y_prob, sample_df_test):
     class MockCalibrator:
-        def predict(self, X): return (np.array(sample_y_prob) > 0.5).astype(int)
+        def predict(self, X):
+            return (np.array(sample_y_prob) > 0.5).astype(int)
+
         def predict_proba(self, X):
             return np.column_stack([(1 - sample_y_prob), sample_y_prob])
 
@@ -92,6 +93,7 @@ def test_evaluate_model_per_family(sample_y_true, sample_y_prob, sample_df_test)
 
 def test_fig_to_b64():
     import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots()
     ax.plot([1, 2, 3], [1, 4, 9])
     b64 = _fig_to_b64(fig)
@@ -102,6 +104,7 @@ def test_fig_to_b64():
 def test_main_function_exists():
     # Just check that main function exists (hard to test fully without argparse)
     import evaluate_model
+
     assert hasattr(evaluate_model, "main")
     assert hasattr(evaluate_model, "evaluate_model")
     assert hasattr(evaluate_model, "compute_ece")
