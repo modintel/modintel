@@ -45,6 +45,7 @@ def test_predict_endpoint(mock_state):
     assert response.status_code in (200, 500)
 
 
+@patch.dict("main._model_state", {"feature_schema": {"features": {}}})
 def test_predict_validation_error():
     payload = {"method": "", "uri": ""}
     response = client.post("/predict", json=payload)
