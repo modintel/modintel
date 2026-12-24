@@ -62,7 +62,7 @@ A 17-page interface served statically via the review-api (Caddy reverse-proxies 
 | `/settings` | Profile, sessions, user management, SMTP, 2FA |
 | `/audit-logs` | Audit trail with filters, cursor pagination, CSV export |
 | `/help` | Documentation |
-| `/setup` | First-run admin setup wizard |
+| `/setup` | First-run admin setup wizard (when no bootstrap admin is configured) |
 | `/setup-2fa` | TOTP 2FA enrollment |
 | `/login-2fa` | 2FA verification during login |
 | `/accept-invite` | User invitation acceptance |
@@ -79,15 +79,15 @@ modintel/
 │   ├── custom_rules.conf      # 26 custom SecRules (LFI, CMDi, SQLi, XSS, SSRF, SSTI, NoSQLi, XXE, Log4Shell, CRLF)
 │   └── overrides/             # Managed overrides (runtime rule enable/disable)
 ├── services/
-│   ├── auth-service/          # Go (Gin) — JWT auth, RBAC, session management, 2FA
-│   ├── review-api/            # Go (Gin) — Alert/rule/stats CRUD, SSE hub, audit logs, dataset API
-│   ├── log-collector/         # Go — Coraza + Caddy log tailing, regex signatures, AI enrichment
-│   ├── inference-engine/      # Python (FastAPI) — ML inference (predict, predict-miss, batch, SHAP, ONNX)
-│   ├── training-api/          # Python (FastAPI) — Model training orchestration, dataset export
-│   ├── waf-blocker/           # Go — Layer-2 ML blocking enforcement via Docker iptables
-│   ├── health-aggregator/     # Go — HTTP/TCP probe health aggregation + Docker events
+│   ├── auth-service/          # Go (Gin) - JWT auth, RBAC, session management, 2FA
+│   ├── review-api/            # Go (Gin) - Alert/rule/stats CRUD, SSE hub, audit logs, dataset API
+│   ├── log-collector/         # Go - Coraza + Caddy log tailing, regex signatures, AI enrichment
+│   ├── inference-engine/      # Python (FastAPI) - ML inference (predict, predict-miss, batch, SHAP, ONNX)
+│   ├── training-api/          # Python (FastAPI) - Model training orchestration, dataset export
+│   ├── waf-blocker/           # Go - Layer-2 ML blocking enforcement via Docker iptables
+│   ├── health-aggregator/     # Go - HTTP/TCP probe health aggregation + Docker events
 │   └── proxy-waf-custom/      # Custom Caddy Docker build (with mirror plugin)
-├── ml-pipeline/               # Python — Training, evaluation, datasets
+├── ml-pipeline/               # Python - Training, evaluation, datasets
 │   ├── feature_extractor.py   # WAFFeatureExtractor (sklearn transformer, 22+ features)
 │   ├── train_model.py         # Multi-model training + calibration (RF, XGB, LGBM, LR)
 │   ├── evaluate_model.py      # Evaluation report generator (HTML with per-family metrics)
@@ -139,17 +139,39 @@ GitHub Actions workflows on the `main` branch:
 ## Development Setup
 
 ### Prerequisites
-- Go 1.22+
-- Python 3.11+
-- Docker & Docker Compose
-- Node.js & npm (for commit hooks)
+- Git with [Git LFS](https://git-lfs.com/) (model artifacts are stored in LFS)
+- Docker Engine with Docker Compose v2
+- At least 10 GB of free disk space for images, containers and build cache
+- Go 1.22+, Python 3.11+ and Node.js/npm only for local development and commit hooks
 
 ### Quick Start
 
 ```bash
+git clone https://github.com/modintel/modintel.git
+cd modintel
+git lfs install
+git lfs pull
 cp .env.example .env
-docker compose up -d
 ```
 
-The WAF proxy will be available at `http://localhost:8080` and the dashboard at `http://localhost:3000`.
-`
+Generate a JWT secret, set `JWT_SECRET` in `.env` to the output, and change `AUTH_BOOTSTRAP_ADMIN_PASSWORD` from the example default:
+
+```bash
+openssl rand -hex 32
+```
+
+Build and start the stack:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Model files are Git LFS objects. If `models/v3/model.joblib` is a small text pointer instead of about 93 MB, run `git lfs pull` again (retry if the download is interrupted).
+
+### Access
+- Dashboard: `http://localhost:3000`. Sign in with `AUTH_BOOTSTRAP_ADMIN_EMAIL` and `AUTH_BOOTSTRAP_ADMIN_PASSWORD` from `.env` (example defaults: `admin@modintel.local` / `ChangeMe123!`).
+- WAF proxy: `http://localhost:8080`
+- MongoDB: `127.0.0.1:27018`
+
+The `auth-service` creates the bootstrap admin on first start from the `AUTH_BOOTSTRAP_ADMIN_*` variables. Leave them empty only if you want the `/setup` wizard to create the first admin. Change the default admin password and JWT secret before exposing the stack beyond localhost.
