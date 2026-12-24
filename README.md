@@ -164,6 +164,17 @@ Build and start the stack:
 
 ```bash
 docker compose up -d --build
+```
+
+On first start, initialize the single-node MongoDB replica set so it becomes primary. If the command reports a connection error, wait a few seconds and run it again. Skip it on later starts that reuse the existing volume:
+
+```bash
+docker compose exec mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb:27017"}]})'
+```
+
+Then check the containers:
+
+```bash
 docker compose ps
 ```
 
