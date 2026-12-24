@@ -1,0 +1,10 @@
+.git
+.github
+.env
+models
+data
+docs
+dashboard
+proxy-waf
+scripts
+*.md
