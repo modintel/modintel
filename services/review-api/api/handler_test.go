@@ -133,20 +133,3 @@ func TestGetConfig(t *testing.T) {
 		t.Fatalf("Expected 200, got %d", rec.Code)
 	}
 }
-
-func TestReviewAlert(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	t.Skip("ReviewAlert requires MongoDB - better suited for integration tests")
-}
-
-func TestGenerateDataset(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	t.Skip("GenerateDataset requires MongoDB - better for integration tests")
-}
-func TestGetAlerts(t *testing.T)     { t.Skip("Requires MongoDB - integration test") }
-func TestGetLogs(t *testing.T)       { t.Skip("Requires MongoDB - integration test") }
-func TestGetTrend(t *testing.T)      { t.Skip("Requires MongoDB - integration test") }
-func TestGetStats(t *testing.T)      { t.Skip("Requires MongoDB - integration test") }
-func TestGetReviewAlerts(t *testing.T) { t.Skip("Requires MongoDB - integration test") }
-func TestGetDatasets(t *testing.T)   { t.Skip("Requires MongoDB - integration test") }
-func TestGetDatasetSources(t *testing.T) { t.Skip("Requires MongoDB - integration test") }
