@@ -17,7 +17,7 @@ It functions as an intelligence layer that sits alongside the OWASP Core Rule Se
 
   <br/>
 
-  <img src="docs/assets/dashboard.png" width="100%" />
+  <img src="docs/assets/dashboard.webp" width="100%" />
 
 </div>
 
