@@ -45,7 +45,7 @@ func getJSON(t *testing.T, url string) (int, map[string]interface{}) {
 	return resp.StatusCode, data
 }
 
-func postJSON(t *testing.T, url string, payload interface{}, token string) (int, map[string]interface{}) {
+func postJSONWithCookies(t *testing.T, url string, payload interface{}, token string) (int, map[string]interface{}, map[string]string) {
 	t.Helper()
 	b, err := json.Marshal(payload)
 	if err != nil {
@@ -67,7 +67,17 @@ func postJSON(t *testing.T, url string, payload interface{}, token string) (int,
 	body, _ := io.ReadAll(resp.Body)
 	var data map[string]interface{}
 	_ = json.Unmarshal(body, &data)
-	return resp.StatusCode, data
+	cookies := make(map[string]string)
+	for _, c := range resp.Cookies() {
+		cookies[c.Name] = c.Value
+	}
+	return resp.StatusCode, data, cookies
+}
+
+func postJSON(t *testing.T, url string, payload interface{}, token string) (int, map[string]interface{}) {
+	t.Helper()
+	code, data, _ := postJSONWithCookies(t, url, payload, token)
+	return code, data
 }
 
 func getWithAuth(t *testing.T, url, token string) (int, map[string]interface{}) {
@@ -91,20 +101,19 @@ func getWithAuth(t *testing.T, url, token string) (int, map[string]interface{}) 
 // adminLogin logs in as the bootstrap admin and returns the access + refresh tokens.
 func adminLogin(t *testing.T) (accessToken, refreshToken string) {
 	t.Helper()
-	code, data := postJSON(t, authBase+"/api/v1/auth/login", map[string]string{
+	code, data, cookies := postJSONWithCookies(t, authBase+"/api/v1/auth/login", map[string]string{
 		"email":    adminEmail,
 		"password": adminPassword,
 	}, "")
 	if code != http.StatusOK {
 		t.Fatalf("admin login returned %d: %v", code, data)
 	}
-	d, _ := data["data"].(map[string]interface{})
-	accessToken, _ = d["access_token"].(string)
-	refreshToken, _ = d["refresh_token"].(string)
+	accessToken = cookies["access_token"]
+	refreshToken = cookies["refresh_token"]
 	if accessToken == "" || refreshToken == "" {
-		t.Fatal("login succeeded but tokens are empty")
+		t.Fatal("login succeeded but auth cookies are missing")
 	}
-	return
+	return accessToken, refreshToken
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +174,7 @@ func TestProxyWAFTCPReachable(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLoginSuccess(t *testing.T) {
-	code, data := postJSON(t, authBase+"/api/v1/auth/login", map[string]string{
+	code, data, cookies := postJSONWithCookies(t, authBase+"/api/v1/auth/login", map[string]string{
 		"email":    adminEmail,
 		"password": adminPassword,
 	}, "")
@@ -173,12 +182,12 @@ func TestLoginSuccess(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %v", code, data)
 	}
-	d, _ := data["data"].(map[string]interface{})
-	if d["access_token"] == nil || d["refresh_token"] == nil {
-		t.Error("tokens missing from login response")
+	if cookies["access_token"] == "" || cookies["refresh_token"] == "" {
+		t.Error("auth cookies missing from login response")
 	}
-	if d["token_type"] != "Bearer" {
-		t.Errorf("expected token_type Bearer, got %v", d["token_type"])
+	d, _ := data["data"].(map[string]interface{})
+	if d["expires_in"] == nil {
+		t.Error("expires_in missing from login response")
 	}
 	user, _ := d["user"].(map[string]interface{})
 	if user["email"] != adminEmail {
@@ -225,15 +234,17 @@ func TestLoginInvalidEmail(t *testing.T) {
 func TestTokenRefresh(t *testing.T) {
 	_, refreshToken := adminLogin(t)
 
-	code, data := postJSON(t, authBase+"/api/v1/auth/refresh", map[string]string{
+	code, data, cookies := postJSONWithCookies(t, authBase+"/api/v1/auth/refresh", map[string]string{
 		"refresh_token": refreshToken,
 	}, "")
 	if code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %v", code, data)
 	}
-	d, _ := data["data"].(map[string]interface{})
-	if d["access_token"] == nil || d["refresh_token"] == nil {
-		t.Error("new tokens missing from refresh response")
+	if data["success"] != true {
+		t.Errorf("expected success true, got %v", data["success"])
+	}
+	if cookies["access_token"] == "" || cookies["refresh_token"] == "" {
+		t.Error("new auth cookies missing from refresh response")
 	}
 }
 
