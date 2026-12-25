@@ -1237,7 +1237,7 @@ func UpdateLayer2Threshold(c *gin.Context) {
 }
 
 func notifyWafBlockerThresholdUpdate(threshold float64) error {
-	url := "http://waf-blocker:8086/api/waf/threshold"
+	url := "http://waf-blocker:8087/api/waf/threshold"
 	body := map[string]float64{"threshold": threshold}
 	data, err := json.Marshal(body)
 	if err != nil {

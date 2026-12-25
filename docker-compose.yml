@@ -163,6 +163,7 @@ services:
     environment:
       - MONGO_URI=${MONGO_URI}
       - MONGO_DB_NAME=${MONGO_DB_NAME}
+      - JWT_SECRET=${JWT_SECRET}
       - COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}
       - MODEL_VERSION=${MODEL_VERSION:-v3}
       - ML_PIPELINE_DATA_DIR=/app/data

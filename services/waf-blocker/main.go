@@ -716,12 +716,31 @@ func env(key, fallback string) string {
 	return fallback
 }
 
+func newPublicMux(b *Blocker) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", b.handleHealth)
+	mux.Handle("/", b)
+	return mux
+}
+
+func newControlMux(b *Blocker) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/waf/traffic", b.handleTraffic)
+	mux.HandleFunc("/api/waf/threshold", b.handleThreshold)
+	mux.HandleFunc("/api/waf/blocklist/", b.handleBlocklist)
+	mux.HandleFunc("/api/waf/blocklist", b.handleBlocklist)
+	mux.HandleFunc("/api/waf/reputation", b.handleReputation)
+	mux.HandleFunc("/health", b.handleHealth)
+	return mux
+}
+
 func main() {
 	signaturesFile := env("SIGNATURES_FILE", "/app/signatures/modintel_regex.signatures")
 	inferenceURL := env("INFERENCE_URL", "http://inference-engine:8083/predict-miss")
 	backendURL := env("BACKEND_URL", "http://juice-shop:3000")
 	reportURL := env("REPORT_URL", "http://log-collector:8081/api/waf/block-event")
 	listenAddr := env("LISTEN_ADDR", ":8086")
+	controlAddr := env("CONTROL_LISTEN_ADDR", ":8087")
 	blockThreshold := 0.85
 
 	log.Printf("Loading signatures from %s", signaturesFile)
@@ -733,18 +752,23 @@ func main() {
 
 	blocker := NewBlocker(prefilter, inferenceURL, backendURL, reportURL, blockThreshold)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/waf/traffic", blocker.handleTraffic)
-	mux.HandleFunc("/api/waf/threshold", blocker.handleThreshold)
-	mux.HandleFunc("/api/waf/blocklist/", blocker.handleBlocklist)
-	mux.HandleFunc("/api/waf/blocklist", blocker.handleBlocklist)
-	mux.HandleFunc("/api/waf/reputation", blocker.handleReputation)
-	mux.HandleFunc("/health", blocker.handleHealth)
-	mux.Handle("/", blocker)
+	controlServer := &http.Server{
+		Addr:         controlAddr,
+		Handler:      newControlMux(blocker),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+	go func() {
+		log.Printf("Starting waf-blocker control API on %s", controlAddr)
+		if err := controlServer.ListenAndServe(); err != nil {
+			log.Fatalf("Control server error: %v", err)
+		}
+	}()
 
 	server := &http.Server{
 		Addr:         listenAddr,
-		Handler:      mux,
+		Handler:      newPublicMux(blocker),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,

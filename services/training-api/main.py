@@ -11,11 +11,12 @@ from datetime import datetime, timezone
 from typing import Optional
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Body
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException, Body, Depends
 from pydantic import BaseModel
 from pymongo import MongoClient
 from bson import ObjectId
+
+from auth import require_roles
 
 log = logging.getLogger(__name__)
 
@@ -112,13 +113,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ModIntel Training API")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+VIEW = [Depends(require_roles("admin", "analyst", "viewer"))]
+DATASET = [Depends(require_roles("admin", "analyst"))]
+ADMIN = [Depends(require_roles("admin"))]
 
 
 @app.get("/health")
@@ -126,7 +123,7 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/api/training/status", response_model=ModelStatus)
+@app.get("/api/training/status", response_model=ModelStatus, dependencies=VIEW)
 async def get_training_status():
     collection = get_db()["training_history"]
     active_model = collection.find_one({"active": True})
@@ -140,7 +137,7 @@ async def get_training_status():
     )
 
 
-@app.get("/api/training/history")
+@app.get("/api/training/history", dependencies=VIEW)
 async def get_training_history():
     collection = get_db()["training_history"]
     records = list(collection.find().sort("trained_at", -1).limit(50))
@@ -149,7 +146,7 @@ async def get_training_history():
     return records
 
 
-@app.get("/api/training/model-types")
+@app.get("/api/training/model-types", dependencies=VIEW)
 async def get_model_types():
     return {
         "models": [
@@ -161,7 +158,7 @@ async def get_model_types():
     }
 
 
-@app.get("/api/training/jobs/{job_id}")
+@app.get("/api/training/jobs/{job_id}", dependencies=VIEW)
 async def get_job_status(job_id: str):
     if current_job_id == job_id and _current_job:
         return _current_job.to_dict()
@@ -276,7 +273,7 @@ def _save_training_result(job: TrainingJob, metrics: dict):
     collection.insert_one(doc)
 
 
-@app.post("/api/training/start")
+@app.post("/api/training/start", dependencies=ADMIN)
 async def start_training(req: TrainingRequest):
     global training_active, current_job_id, _current_job
 
@@ -324,7 +321,7 @@ async def start_training(req: TrainingRequest):
     }
 
 
-@app.post("/api/training/{version}/activate")
+@app.post("/api/training/{version}/activate", dependencies=ADMIN)
 async def activate_model(version: str):
     if not re.match(r"^v\d+$", version):
         raise HTTPException(status_code=400, detail="Invalid version format")
@@ -451,7 +448,7 @@ def _restart_inference_engine(version: str):
         pass
 
 
-@app.get("/api/training/datasets/{dataset_name}/balance/status")
+@app.get("/api/training/datasets/{dataset_name}/balance/status", dependencies=VIEW)
 async def balance_status(dataset_name: str):
     with balance_lock:
         job = balance_jobs.get(dataset_name)
@@ -709,7 +706,7 @@ def _run_balance_job(dataset_name: str, job_id: str):
         )
 
 
-@app.get("/api/training/datasets/cut-cursor")
+@app.get("/api/training/datasets/cut-cursor", dependencies=VIEW)
 async def get_cut_cursor():
     try:
         db = get_db()
@@ -729,7 +726,7 @@ async def get_cut_cursor():
         raise HTTPException(status_code=500, detail="Internal error")
 
 
-@app.post("/api/training/datasets/cut")
+@app.post("/api/training/datasets/cut", dependencies=DATASET)
 async def cut_reviewed_dataset(body: dict = Body({})):
     try:
         import pandas as pd
@@ -834,7 +831,7 @@ async def cut_reviewed_dataset(body: dict = Body({})):
         raise HTTPException(status_code=500, detail="Internal error during export")
 
 
-@app.post("/api/training/datasets/{dataset_name}/balance")
+@app.post("/api/training/datasets/{dataset_name}/balance", dependencies=DATASET)
 async def balance_dataset(dataset_name: str):
     try:
         parquet_path = os.path.join(DATA_DIR, "processed", f"{dataset_name}.parquet")
@@ -876,7 +873,7 @@ async def balance_dataset(dataset_name: str):
         raise HTTPException(status_code=500, detail="Internal error during balancing")
 
 
-@app.post("/api/training/datasets/export")
+@app.post("/api/training/datasets/export", dependencies=DATASET)
 async def export_dataset():
     try:
         import pandas as pd
@@ -921,7 +918,7 @@ async def export_dataset():
         raise HTTPException(status_code=500, detail="Internal error during export")
 
 
-@app.delete("/api/training/history/{version}")
+@app.delete("/api/training/history/{version}", dependencies=ADMIN)
 async def delete_model(version: str):
     if not re.match(r"^v\d+$", version):
         raise HTTPException(status_code=400, detail="Invalid version format")
@@ -1088,7 +1085,7 @@ def _symlink_miss_active(version_str: str):
         )
 
 
-@app.post("/api/training/miss/start")
+@app.post("/api/training/miss/start", dependencies=ADMIN)
 async def start_miss_training(req: MissTrainingRequest):
     global miss_training_active, miss_current_job_id, miss_current_job
 
@@ -1117,7 +1114,7 @@ async def start_miss_training(req: MissTrainingRequest):
     }
 
 
-@app.get("/api/training/miss/status")
+@app.get("/api/training/miss/status", dependencies=VIEW)
 async def get_miss_training_status():
     collection = get_db()["training_history"]
     active_miss = collection.find_one({"active": True, "model_family": "miss"})
@@ -1134,7 +1131,7 @@ async def get_miss_training_status():
     }
 
 
-@app.post("/api/training/miss/{version}/activate")
+@app.post("/api/training/miss/{version}/activate", dependencies=ADMIN)
 async def activate_miss_model(version: str):
     if not re.match(r"^miss_v\d+$", version):
         raise HTTPException(
