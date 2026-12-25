@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY services/training-api/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir --no-deps xgboost>=2.0.0
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY services/training-api/main.py .
 COPY services/training-api/audit_client.py .
