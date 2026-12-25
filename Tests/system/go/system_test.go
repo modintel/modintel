@@ -35,9 +35,9 @@ const (
 	gatewayDashboard = "http://localhost:3000" // Dashboard + API gateway
 
 	// Direct service ports (fallback assertions)
-	authDirect    = "http://localhost:8084"
-	reviewDirect  = "http://localhost:8082"
+	reviewDirect    = "http://localhost:8082"
 	healthAggDirect = "http://localhost:8090"
+	inferenceDirect = "http://localhost:8083"
 
 	adminEmail    = "admin@modintel.local"
 	adminPassword = "ChangeMe123!"
@@ -74,7 +74,7 @@ func doGetJSON(t *testing.T, rawURL string) (int, map[string]interface{}) {
 	return code, data
 }
 
-func doPostJSON(t *testing.T, rawURL string, payload interface{}, bearer string) (int, map[string]interface{}) {
+func doPostJSONWithCookies(t *testing.T, rawURL string, payload interface{}, bearer string) (int, map[string]interface{}, map[string]string) {
 	t.Helper()
 	b, _ := json.Marshal(payload)
 	req, err := http.NewRequest(http.MethodPost, rawURL, bytes.NewReader(b))
@@ -93,7 +93,17 @@ func doPostJSON(t *testing.T, rawURL string, payload interface{}, bearer string)
 	body, _ := io.ReadAll(resp.Body)
 	var data map[string]interface{}
 	_ = json.Unmarshal(body, &data)
-	return resp.StatusCode, data
+	cookies := make(map[string]string)
+	for _, c := range resp.Cookies() {
+		cookies[c.Name] = c.Value
+	}
+	return resp.StatusCode, data, cookies
+}
+
+func doPostJSON(t *testing.T, rawURL string, payload interface{}, bearer string) (int, map[string]interface{}) {
+	t.Helper()
+	code, data, _ := doPostJSONWithCookies(t, rawURL, payload, bearer)
+	return code, data
 }
 
 func doRequest(t *testing.T, method, rawURL string, bearer string) (int, map[string]interface{}) {
@@ -120,17 +130,16 @@ func doRequest(t *testing.T, method, rawURL string, bearer string) (int, map[str
 // and returns an access token.
 func loginViaGateway(t *testing.T) string {
 	t.Helper()
-	code, data := doPostJSON(t, gatewayDashboard+"/api/v1/auth/login", map[string]string{
+	code, data, cookies := doPostJSONWithCookies(t, gatewayDashboard+"/api/v1/auth/login", map[string]string{
 		"email":    adminEmail,
 		"password": adminPassword,
 	}, "")
 	if code != http.StatusOK {
 		t.Fatalf("gateway login returned %d: %v", code, data)
 	}
-	d, _ := data["data"].(map[string]interface{})
-	token, _ := d["access_token"].(string)
+	token := cookies["access_token"]
 	if token == "" {
-		t.Fatal("gateway login: empty access_token")
+		t.Fatal("gateway login: empty access_token cookie")
 	}
 	return token
 }
@@ -161,7 +170,7 @@ func TestGatewayDashboardReachable(t *testing.T) {
 
 func TestGatewayLoginFlow(t *testing.T) {
 	// Step 1: Login via gateway
-	code, data := doPostJSON(t, gatewayDashboard+"/api/v1/auth/login", map[string]string{
+	code, data, cookies := doPostJSONWithCookies(t, gatewayDashboard+"/api/v1/auth/login", map[string]string{
 		"email":    adminEmail,
 		"password": adminPassword,
 	}, "")
@@ -169,11 +178,15 @@ func TestGatewayLoginFlow(t *testing.T) {
 		t.Fatalf("login: expected 200, got %d", code)
 	}
 
-	d, _ := data["data"].(map[string]interface{})
-	accessToken, _ := d["access_token"].(string)
-	refreshToken, _ := d["refresh_token"].(string)
+	accessToken := cookies["access_token"]
+	refreshToken := cookies["refresh_token"]
 	if accessToken == "" || refreshToken == "" {
-		t.Fatal("tokens missing from login response")
+		t.Fatal("auth cookies missing from login response")
+	}
+	loginData, _ := data["data"].(map[string]interface{})
+	user, _ := loginData["user"].(map[string]interface{})
+	if user["email"] != adminEmail {
+		t.Errorf("expected email %s, got %v", adminEmail, user["email"])
 	}
 
 	// Step 2: Access /api/v1/auth/me via gateway
@@ -187,15 +200,18 @@ func TestGatewayLoginFlow(t *testing.T) {
 	}
 
 	// Step 3: Refresh token via gateway
-	code3, ref := doPostJSON(t, gatewayDashboard+"/api/v1/auth/refresh", map[string]string{
+	code3, ref, refreshCookies := doPostJSONWithCookies(t, gatewayDashboard+"/api/v1/auth/refresh", map[string]string{
 		"refresh_token": refreshToken,
 	}, "")
 	if code3 != http.StatusOK {
 		t.Fatalf("refresh: expected 200, got %d: %v", code3, ref)
 	}
+	newRefresh := refreshCookies["refresh_token"]
+	if newRefresh == "" || refreshCookies["access_token"] == "" {
+		t.Fatal("refresh: auth cookies missing")
+	}
 
 	// Step 4: Logout via gateway
-	newRefresh, _ := ref["data"].(map[string]interface{})["refresh_token"].(string)
 	code4, _ := doPostJSON(t, gatewayDashboard+"/api/v1/auth/logout", map[string]string{
 		"refresh_token": newRefresh,
 	}, "")
@@ -264,39 +280,49 @@ func TestGatewayReviewAPIUnauthorized(t *testing.T) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 func TestGatewayHealthEndpoints(t *testing.T) {
-	paths := []string{
-		"/api/health/review-api",
-		"/api/health/log-collector",
-		"/api/health/inference-engine",
-		"/api/health/auth-service",
-		"/api/health/proxy-waf",
-		"/api/health/aggregate",
+	code, data := doGetJSON(t, gatewayDashboard+"/health")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
 	}
-	for _, p := range paths {
-		t.Run(p, func(t *testing.T) {
-			code, data := doGetJSON(t, gatewayDashboard+p)
-			if code != http.StatusOK {
-				t.Fatalf("expected 200, got %d", code)
-			}
-			if data["status"] == nil && data["services"] == nil {
-				t.Error("response has neither status nor services field")
-			}
-		})
+	if data["status"] != "ok" {
+		t.Errorf("expected status ok, got %v", data["status"])
+	}
+
+	token := loginViaGateway(t)
+	code, data = doRequest(t, http.MethodGet, gatewayDashboard+"/api/monitor/health", token)
+	if code != http.StatusOK {
+		t.Fatalf("monitor health: expected 200, got %d", code)
+	}
+	services, ok := data["services"].(map[string]interface{})
+	if !ok {
+		t.Fatal("monitor health response missing services map")
+	}
+	for _, svc := range []string{"proxy-waf", "review-api", "log-collector", "inference-engine", "auth-service"} {
+		if _, exists := services[svc]; !exists {
+			t.Errorf("service %q not present in monitor health", svc)
+		}
+	}
+
+	code, _ = doRequest(t, http.MethodGet, gatewayDashboard+"/api/monitor/metrics", token)
+	if code != http.StatusOK {
+		t.Fatalf("monitor metrics: expected 200, got %d", code)
 	}
 }
 
 func TestGatewayAggregateHealthDetailed(t *testing.T) {
-	code, data := doGetJSON(t, gatewayDashboard+"/api/health/aggregate/detailed")
-	if code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", code)
-	}
-	services, ok := data["services"].(map[string]interface{})
-	if !ok {
-		t.Fatal("missing services map")
-	}
-	for _, svc := range []string{"proxy-waf", "review-api", "log-collector", "inference-engine", "auth-service"} {
-		if _, exists := services[svc]; !exists {
-			t.Errorf("service %q not present in detailed health", svc)
+	for _, path := range []string{"/aggregate/health", "/aggregate/health/detailed"} {
+		code, data := doGetJSON(t, healthAggDirect+path)
+		if code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", path, code)
+		}
+		services, ok := data["services"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("%s: missing services map", path)
+		}
+		for _, svc := range []string{"proxy-waf", "review-api", "log-collector", "inference-engine", "auth-service"} {
+			if _, exists := services[svc]; !exists {
+				t.Errorf("%s: service %q not present in aggregate health", path, svc)
+			}
 		}
 	}
 }
@@ -420,7 +446,7 @@ func TestDashboardPages(t *testing.T) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 7. INFERENCE ENGINE – PREDICT THROUGH GATEWAY
+// 7. INFERENCE ENGINE - PREDICT ENDPOINT
 // ═══════════════════════════════════════════════════════════════════════════
 
 func TestGatewayInferencePredict(t *testing.T) {
@@ -433,7 +459,7 @@ func TestGatewayInferencePredict(t *testing.T) {
 		"fired_rule_ids":    []string{"942100", "942200"},
 		"rule_severities":   map[string]string{"942100": "critical", "942200": "critical"},
 	}
-	code, data := doPostJSON(t, gatewayDashboard+"/inference/predict", payload, "")
+	code, data := doPostJSON(t, inferenceDirect+"/predict", payload, "")
 	if code != 200 && code != 500 {
 		t.Fatalf("expected 200 or 500, got %d", code)
 	}
@@ -517,7 +543,7 @@ func TestConcurrentGatewayRequests(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			resp, err := client.Get(gatewayDashboard + "/api/health/aggregate")
+			resp, err := client.Get(gatewayDashboard + "/health")
 			if err != nil {
 				codes[idx] = -1
 				return
