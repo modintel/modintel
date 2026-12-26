@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [log-collector, review-api]
+        service: [auth-service, health-aggregator, log-collector, review-api, waf-blocker]
         go-version: ['1.26']
 
     steps:
@@ -28,17 +28,9 @@ jobs:
           go-version: ${{ matrix.go-version }}
           cache-dependency-path: services/${{ matrix.service }}/go.mod
 
-      - name: Test log-collector
-        if: matrix.service == 'log-collector'
+      - name: Test ${{ matrix.service }}
         run: |
-          cd services/log-collector
-          go mod download
-          go test -v -race ./...
-
-      - name: Test review-api
-        if: matrix.service == 'review-api'
-        run: |
-          cd services/review-api
+          cd services/${{ matrix.service }}
           go mod download
           go test -v -race ./...
 
@@ -49,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ['3.11', '3.12']
-        path: [services/inference-engine, ml-pipeline]
+        path: [services/inference-engine, ml-pipeline, Tests/integration/python]
 
     steps:
       - uses: actions/checkout@v5
@@ -65,7 +57,7 @@ jobs:
           cd services/inference-engine
           pip install -r requirements.txt
           pip install pytest pytest-asyncio
-          pytest -v || echo "No tests found or tests passed"
+          pytest -v tests/
 
       - name: Test ml-pipeline
         if: matrix.path == 'ml-pipeline'
@@ -73,6 +65,13 @@ jobs:
           cd ml-pipeline
           pip install pytest pyyaml pandas numpy scikit-learn joblib requests matplotlib
           pytest -v tests/
+
+      - name: Test ML integration
+        if: matrix.path == 'Tests/integration/python'
+        run: |
+          pip install -r services/inference-engine/requirements.txt
+          pip install pytest matplotlib
+          pytest -v Tests/integration/python
 
   build-verify:
     name: build-verification
@@ -85,14 +84,17 @@ jobs:
         with:
           go-version: '1.26'
           cache-dependency-path: |
+            services/auth-service/go.mod
+            services/health-aggregator/go.mod
             services/log-collector/go.mod
             services/review-api/go.mod
+            services/waf-blocker/go.mod
 
-      - name: Build log-collector
-        run: cd services/log-collector && go build -o /tmp/log-collector .
-
-      - name: Build review-api
-        run: cd services/review-api && go build -o /tmp/review-api .
+      - name: Build Go services
+        run: |
+          for svc in auth-service health-aggregator log-collector review-api waf-blocker; do
+            (cd "services/$svc" && go build -o "/tmp/$svc" .)
+          done
 
       - name: Set up Python
         uses: actions/setup-python@v6
