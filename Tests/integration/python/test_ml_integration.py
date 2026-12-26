@@ -10,6 +10,7 @@ if str(ml_pipeline_path) not in sys.path:
 try:
     from feature_extractor import WAFFeatureExtractor
     from evaluate_model import compute_ece
+
     IMPORT_SUCCESS = True
 except ImportError:
     IMPORT_SUCCESS = False
@@ -23,7 +24,7 @@ def test_ml_modules_can_be_imported():
 @pytest.mark.skipif(not IMPORT_SUCCESS, reason="ML modules not available")
 def test_feature_extractor_smoke_test():
     """Simple smoke test for feature extractor"""
-    import numpy as np   # ← Fixed: Import inside the test
+    import numpy as np
 
     record = {
         "method": "POST",
@@ -49,7 +50,7 @@ def test_compute_ece_basic():
 
     y_true = np.array([0, 0, 1, 1])
     y_prob = np.array([0.1, 0.2, 0.8, 0.9])
-    
+
     ece = compute_ece(y_true, y_prob, n_bins=4)
     assert 0.0 <= ece <= 1.0
 
