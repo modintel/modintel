@@ -19,14 +19,27 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go.mod
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
       - name: Create .env file
         run: |
-          cat > .env << EOF
-          MONGO_URI=mongodb://mongodb:27017
-          JWT_SECRET=test-secret-for-ci
+          cat > .env << 'EOF'
+          COMPOSE_PROJECT_NAME=modintel
+          MONGO_URI=mongodb://mongodb:27017/modintel
+          MONGO_DB_NAME=modintel
+          JWT_SECRET=test-secret-for-ci-at-least-32-characters
           INFERENCE_ENGINE_URL=http://inference-engine:8083
-          AUTH_PORT=8084
           BACKEND_TARGET=juice-shop:3000
+          AUTH_PORT=8084
           AUTH_BOOTSTRAP_ADMIN_EMAIL=admin@modintel.local
           AUTH_BOOTSTRAP_ADMIN_PASSWORD=ChangeMe123!
           AUTH_BOOTSTRAP_ADMIN_ROLE=admin
@@ -35,43 +48,82 @@ jobs:
           JWT_REFRESH_EXPIRY=24h
           BCRYPT_COST=10
           RATE_LIMIT_AUTH=100
-          MONGO_DB_NAME=modintel
           EOF
 
       - name: Build services
         run: |
-          docker compose build --parallel
+          docker compose -f docker-compose.yml -f docker-compose.test.yml \
+            build --parallel
+
+      - name: Start MongoDB
+        run: |
+          compose="docker compose -f docker-compose.yml -f docker-compose.test.yml"
+          $compose up -d mongodb
+
+          for _ in $(seq 1 30); do
+            if $compose exec -T mongodb mongosh --quiet \
+              --eval 'db.adminCommand({ping: 1}).ok' | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+
+          $compose exec -T mongodb mongosh --quiet --eval \
+            'rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb:27017"}]})'
+
+          for _ in $(seq 1 30); do
+            if $compose exec -T mongodb mongosh --quiet \
+              --eval 'rs.isMaster().ismaster' | grep -q true; then
+              break
+            fi
+            sleep 2
+          done
 
       - name: Start services
         run: |
-          docker compose up -d
-          sleep 20
+          docker compose -f docker-compose.yml -f docker-compose.test.yml up -d
 
-      - name: Health check services
+      - name: Wait for services
         run: |
-          docker compose ps
+          for url in \
+            http://localhost:8081/health \
+            http://localhost:8082/health \
+            http://localhost:8083/health \
+            http://localhost:8084/health \
+            http://localhost:8090/health \
+            http://localhost:3000/health; do
+            for _ in $(seq 1 60); do
+              if curl -fsS "$url" >/dev/null 2>&1; then
+                break
+              fi
+              sleep 2
+            done
+            curl -fsS "$url" >/dev/null
+          done
 
-      - name: Test log-collector
+      - name: Install Python test dependencies
         run: |
-          docker compose exec -T log-collector \
-            /bin/sh -c "echo 'log-collector running'"
+          python -m pip install --upgrade pip
+          pip install -r services/inference-engine/requirements.txt
+          pip install pytest pytest-asyncio httpx matplotlib
 
-      - name: Test review-api
-        run: |
-          curl -f http://localhost:8080/health || \
-            curl -f http://localhost:3000/health || true
+      - name: Run Go integration tests
+        run: go test -tags integration -v ./Tests/integration/go
 
-      - name: Test inference-engine
-        run: |
-          curl -f http://localhost:8000/health || \
-            curl -f http://localhost:8000/ || true
+      - name: Run Go system tests
+        run: go test -tags system -v ./Tests/system/go
 
-      - name: Run integration tests
+      - name: Run Python integration tests
+        run: pytest Tests/integration -v
+
+      - name: Service logs on failure
+        if: failure()
         run: |
-          docker compose -f docker-compose.yml \
-            up --abort-on-container-exit test || true
+          docker compose -f docker-compose.yml -f docker-compose.test.yml \
+            logs --tail=100
 
       - name: Stop services
         if: always()
         run: |
-          docker compose down --remove-orphans
+          docker compose -f docker-compose.yml -f docker-compose.test.yml \
+            down --remove-orphans
