@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ['3.12']
-        path: [services/inference-engine, ml-pipeline]
+        path: [services/inference-engine, ml-pipeline, Tests]
 
     steps:
       - uses: actions/checkout@v5
@@ -55,13 +55,8 @@ jobs:
       - name: Install ruff
         run: pip install ruff==0.15.10
 
-      - name: lint inference-engine
-        if: matrix.path == 'services/inference-engine'
-        run: cd services/inference-engine && ruff check .
-
-      - name: lint ml-pipeline
-        if: matrix.path == 'ml-pipeline'
-        run: cd ml-pipeline && ruff check .
+      - name: lint ${{ matrix.path }}
+        run: ruff check ${{ matrix.path }}
 
   yaml-lint:
     name: yaml-lint
@@ -78,7 +73,7 @@ jobs:
         run: pip install yamllint
 
       - name: lint YAML files
-        run: yamllint --no-warnings .github/workflows/ docker-compose.yml
+        run: yamllint --no-warnings .github/workflows/ docker-compose.yml docker-compose.test.yml
 
   go-fmt:
     name: go-format-check
@@ -100,9 +95,17 @@ jobs:
       - name: Check review-api formatting
         run: cd services/review-api && gofmt -l .
 
+      - name: Check test formatting
+        run: test -z "$(gofmt -l Tests/integration/go Tests/system/go)"
+
   python-fmt:
     name: python-format-check
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [services/inference-engine, ml-pipeline, Tests]
+
     steps:
       - uses: actions/checkout@v5
 
@@ -114,8 +117,5 @@ jobs:
       - name: Install ruff
         run: pip install ruff==0.15.10
 
-      - name: Check inference-engine formatting
-        run: cd services/inference-engine && ruff format --check .
-
-      - name: Check ml-pipeline formatting
-        run: cd ml-pipeline && ruff format --check .
+      - name: Check formatting
+        run: ruff format --check ${{ matrix.path }}
