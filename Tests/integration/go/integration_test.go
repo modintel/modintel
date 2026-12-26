@@ -19,12 +19,12 @@ import (
 // ---------------------------------------------------------------------------
 
 const (
-	authBase       = "http://localhost:8084"
-	reviewBase     = "http://localhost:8082"
-	healthAggBase  = "http://localhost:8090"
-	inferenceBase  = "http://localhost:8083"
-	logCollBase    = "http://localhost:8081"
-	proxyWAFAddr   = "localhost:8080"
+	authBase      = "http://localhost:8084"
+	reviewBase    = "http://localhost:8082"
+	healthAggBase = "http://localhost:8090"
+	inferenceBase = "http://localhost:8083"
+	logCollBase   = "http://localhost:8081"
+	proxyWAFAddr  = "localhost:8080"
 
 	adminEmail    = "admin@modintel.local"
 	adminPassword = "ChangeMe123!"
