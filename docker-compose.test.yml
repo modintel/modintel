@@ -1,0 +1,20 @@
+services:
+  log-collector:
+    ports:
+      - "8081:8081"
+
+  review-api:
+    ports:
+      - "8082:8082"
+
+  inference-engine:
+    ports:
+      - "8083:8083"
+
+  auth-service:
+    ports:
+      - "8084:8084"
+
+  health-aggregator:
+    ports:
+      - "8090:8090"
