@@ -353,8 +353,8 @@ func TestWAFBlocksSQLInjection(t *testing.T) {
 
 func TestWAFBlocksXSS(t *testing.T) {
 	attacks := []string{
-		"/page?q=<script>alert(1)</script>",
-		"/search?q=<img src=x onerror=alert(1)>",
+		"/page?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+		"/search?q=%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E",
 	}
 	blocked := 0
 	for _, path := range attacks {
@@ -390,7 +390,7 @@ func TestWAFBlocksPathTraversal(t *testing.T) {
 func TestWAFBlocksCommandInjection(t *testing.T) {
 	attacks := []string{
 		"/ping?host=127.0.0.1;whoami",
-		"/backup?file=;cat /etc/passwd",
+		"/backup?file=;cat%20/etc/passwd",
 	}
 	blocked := 0
 	for _, path := range attacks {
@@ -415,7 +415,7 @@ func TestWAFAllowsNormalTraffic(t *testing.T) {
 		}
 	}
 	if allowed == 0 {
-		t.Error("WAF blocked all normal traffic — false positive issue")
+		t.Error("WAF blocked all normal traffic, false positive issue")
 	}
 }
 
@@ -489,8 +489,8 @@ func TestWAFSecurityHeaders(t *testing.T) {
 
 	checks := map[string]string{
 		"X-Content-Type-Options": "nosniff",
-		"X-Frame-Options":       "DENY",
-		"Referrer-Policy":       "no-referrer",
+		"X-Frame-Options":        "DENY",
+		"Referrer-Policy":        "no-referrer",
 	}
 	for header, want := range checks {
 		got := resp.Header.Get(header)
@@ -526,7 +526,7 @@ func TestAttackGeneratesAlert(t *testing.T) {
 	t.Logf("alerts before=%v after=%v", beforeCount, afterCount)
 	// We only log a warning since the pipeline timing can vary
 	if afterCount <= beforeCount {
-		t.Log("WARNING: alert count did not increase — pipeline may need more time")
+		t.Log("WARNING: alert count did not increase, pipeline may need more time")
 	}
 }
 
@@ -569,15 +569,16 @@ func TestConcurrentGatewayRequests(t *testing.T) {
 func TestAttackBurstThroughWAF(t *testing.T) {
 	start := time.Now()
 	attacks := []string{
-		"/search?q=<script>alert('xss')</script>",
-		"/login?id=1' OR '1'='1",
+		"/search?q=%3Cscript%3Ealert%28%27xss%27%29%3C%2Fscript%3E",
+		"/login?id=1%27%20OR%20%271%27%3D%271",
 		"/download?file=../../../../etc/shadow",
 		"/cmd?exec=;id",
-		"/api?q={{7*7}}",
+		"/api?q=%7B%7B7*7%7D%7D",
 	}
 
 	var wg sync.WaitGroup
 	blocked := 0
+	failed := 0
 	var mu sync.Mutex
 
 	for i := 0; i < 3; i++ {
@@ -585,8 +586,16 @@ func TestAttackBurstThroughWAF(t *testing.T) {
 			wg.Add(1)
 			go func(p string) {
 				defer wg.Done()
-				code, _ := doGet(t, gatewayWAF+p)
-				if code == 403 {
+				resp, err := client.Get(gatewayWAF + p)
+				if err != nil {
+					mu.Lock()
+					failed++
+					mu.Unlock()
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				if resp.StatusCode == 403 {
 					mu.Lock()
 					blocked++
 					mu.Unlock()
@@ -598,8 +607,11 @@ func TestAttackBurstThroughWAF(t *testing.T) {
 	elapsed := time.Since(start)
 
 	total := 3 * len(attacks)
-	t.Logf("burst: %d/%d blocked in %v", blocked, total, elapsed)
+	t.Logf("burst: %d/%d blocked, %d failed in %v", blocked, total, failed, elapsed)
 
+	if failed > 0 {
+		t.Errorf("%d/%d burst requests failed", failed, total)
+	}
 	if blocked == 0 {
 		t.Error("WAF did not block any requests during burst")
 	}
